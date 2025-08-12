@@ -1,0 +1,674 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Student Batch Manager</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    :root{
+      --ui-bg: #f5f7fb;
+      --ui-card: #ffffff;
+      --ui-border: #e6e8ef;
+      --ui-primary: #0d6efd;
+    }
+    html, body { height: 100%; }
+    body { background: var(--ui-bg); }
+    .page-wrap{ padding: 18px; }
+    .pointer{ cursor:pointer; }
+    #sidebar { max-width: 340px; }
+    .card-batch { transition: box-shadow .15s, transform .05s; border: 1px solid var(--ui-border); }
+    .card-batch:hover { box-shadow:0 10px 24px rgba(0,0,0,.08); transform: translateY(-1px); }
+    .toast-container { position: fixed; top: 18px; right: 18px; z-index: 1080; }
+    .col-x { color:#d33; margin-left:8px; cursor:pointer; font-weight: 700; }
+    .col-x:hover{ color:#a00; }
+    .student-cell { min-width:140px; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    /* Table polish */
+    .table { border-color: var(--ui-border) !important; }
+    .table thead th { position: sticky; top: 0; z-index: 1; background: var(--ui-card); box-shadow: inset 0 -1px 0 var(--ui-border); }
+    .table tbody tr:nth-child(odd){ background:#fafbff; }
+    .table tbody tr:hover { background:#eef3ff; }
+    .table > :not(caption) > * > * { vertical-align: middle; }
+    .table-responsive { position: relative; -webkit-overflow-scrolling: touch; }
+    .table-responsive::after { content: 'Swipe to scroll →'; position: absolute; right: 8px; top: 8px; font-size: 11px; color: #6c757d; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 10px; display:none; }
+    /* Sidebar list scroll */
+    #batchesList { max-height: calc(100vh - 260px); overflow:auto; }
+    /* Navbar brand */
+    .app-navbar { background: var(--ui-card); border-bottom: 1px solid var(--ui-border); }
+    .navbar-brand { font-weight: 700; letter-spacing:.2px }
+    /* Buttons */
+    .btn { border-radius: .5rem; }
+    .btn-outline-primary, .btn-outline-secondary { border-color: var(--ui-border); }
+
+    /* Mobile tweaks */
+    @media (max-width: 767.98px){
+      .page-wrap{ padding: 12px; }
+      .navbar-brand{ font-size: 1rem; }
+      #sidebar{ max-width: 100%; margin-bottom: 12px; }
+      #batchesList{ max-height: 40vh; }
+      .student-cell { min-width: 120px; max-width: 220px; white-space: normal; }
+      th, td { font-size: .9rem; }
+      .table-responsive::after{ display: inline-block; }
+      .card-batch { padding: 12px !important; }
+    }
+    @media (max-width: 575.98px){
+      th, td { font-size: .85rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="toast-container" id="toasts"></div>
+
+<nav class="navbar app-navbar shadow-sm mb-3">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="#">Student Batch Manager</a>
+    <div id="authArea" class="d-flex align-items-center gap-2">
+      <!-- Login form inserted by JS if not logged in -->
+    </div>
+  </div>
+ </nav>
+
+<div class="container-fluid page-wrap">
+
+  <div class="row">
+    <!-- SIDEBAR -->
+    <div id="sidebar" class="col-md-3">
+      <div class="card shadow-sm border-0">
+        <div class="card-body">
+          <div class="d-flex mb-3 align-items-center">
+            <h5 class="me-auto mb-0">Batches</h5>
+            <button class="btn btn-sm btn-outline-secondary me-2" id="btnViewAll"><i class="bi bi-grid-3x3-gap"></i> View All</button>
+            <button class="btn btn-sm btn-primary" id="btnNewBatch"><i class="bi bi-plus-lg"></i> New</button>
+          </div>
+          <div id="batchesList" class="list-group list-group-flush"></div>
+          <div class="small text-muted mt-3">Select a batch to manage students & columns.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN -->
+    <div class="col-md-9">
+      <div id="mainArea">
+        <div class="card card-batch p-4">
+          <h5 class="text-muted mb-1">No batch selected</h5>
+          <p class="small mb-0">Create or select a batch from the left to manage students and columns.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modals (unchanged) -->
+<!-- Create Batch -->
+<div class="modal fade" id="modalBatch" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+    <div class="modal-content">
+      <form id="formBatch">
+        <div class="modal-header">
+          <h5 class="modal-title">Create Batch</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input id="batchName" class="form-control mb-2" placeholder="Batch name (e.g. Web Dev A)" required>
+          <small class="text-muted">You can add columns later per-batch.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">Create</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Rename Batch -->
+<div class="modal fade" id="modalRename" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+    <div class="modal-content">
+      <form id="formRename">
+        <div class="modal-header">
+          <h5 class="modal-title">Rename Batch</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input id="renameName" class="form-control mb-2" placeholder="New batch name" required>
+          <div id="renameWarn" class="text-danger small mt-1" style="display:none"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">Rename</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add Column -->
+<div class="modal fade" id="modalColumn" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+    <div class="modal-content">
+      <form id="formColumn">
+        <div class="modal-header"><h5 class="modal-title">Add Column</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <input id="columnName" class="form-control" placeholder="Column name (e.g. Aadhaar, Phone)" required>
+          <div id="colWarn" class="text-danger small mt-1" style="display:none"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-primary" type="submit">Add</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Student -->
+<div class="modal fade" id="modalStudent" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+    <div class="modal-content">
+      <form id="formStudent">
+        <div class="modal-header"><h5 class="modal-title" id="studentModalTitle">Add Student</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="studentFormBody"></div>
+        <div class="modal-footer">
+          <button class="btn btn-primary" type="submit">Save</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const apiBase = '/api/batches';
+let batches = [];
+let currentBatch = null;
+
+const modalBatch = new bootstrap.Modal(document.getElementById('modalBatch'));
+const modalCol = new bootstrap.Modal(document.getElementById('modalColumn'));
+const modalStudent = new bootstrap.Modal(document.getElementById('modalStudent'));
+const modalRename = new bootstrap.Modal(document.getElementById('modalRename'));
+
+// small fetch wrapper to include session cookie
+function doFetch(url, opts = {}) {
+  return fetch(url, { credentials: 'same-origin', ...opts });
+}
+
+// TOAST util
+function showToast(msg, ok=true) {
+  const tcon = document.getElementById('toasts');
+  const id = 't'+Date.now();
+  const bg = ok ? 'bg-success text-white' : 'bg-danger text-white';
+  const el = document.createElement('div');
+  el.className = `toast align-items-center ${bg} border-0 mb-2`;
+  el.role='alert'; el.ariaLive='assertive'; el.ariaAtomic='true'; el.id = id;
+  el.innerHTML = `<div class="d-flex"><div class="toast-body">${msg}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+  tcon.appendChild(el);
+  const toast = new bootstrap.Toast(el, { delay: 3000 });
+  toast.show();
+  el.addEventListener('hidden.bs.toast', ()=>el.remove());
+}
+
+// helpers
+function escapeHtml(s=''){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+function setMain(html){ document.getElementById('mainArea').innerHTML = html; }
+
+async function checkAuth() {
+  try {
+    const res = await doFetch('/api/auth');
+    if (!res.ok) throw new Error('not logged');
+    const data = await res.json();
+    renderAuthArea(true, data.email);
+    await loadBatches();
+  } catch (e) {
+    renderAuthArea(false);
+    setMain(`<div class="card p-4"><h5 class="text-muted">Please log in</h5><p class="small">You must log in to view or manage batches.</p></div>`);
+  }
+}
+
+function renderAuthArea(loggedIn, email='') {
+  const a = document.getElementById('authArea');
+  a.innerHTML = '';
+  if (!loggedIn) {
+    a.innerHTML = `
+      <input id="loginEmail" class="form-control form-control-sm me-1" placeholder="Email" style="width:180px">
+      <input id="loginPass" type="password" class="form-control form-control-sm me-1" placeholder="Password" style="width:140px">
+      <button class="btn btn-sm btn-primary" id="btnLogin">Login</button>
+    `;
+    document.getElementById('btnLogin').onclick = handleLogin;
+  } else {
+    a.innerHTML = `<div class="me-2 small text-muted">Logged in as <strong>${escapeHtml(email)}</strong></div><button class="btn btn-sm btn-outline-secondary" id="btnLogout">Logout</button>`;
+    document.getElementById('btnLogout').onclick = handleLogout;
+  }
+}
+
+async function handleLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPass').value;
+  if (!email || !password) return showToast('Email and password required', false);
+  try {
+    const res = await doFetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(()=>({ error: 'Login failed' }));
+      throw new Error(err.error || 'Login failed');
+    }
+    const data = await res.json();
+    showToast('Login successful');
+    renderAuthArea(true, data.email);
+    await loadBatches();
+  } catch (err) {
+    showToast(err.message || 'Login failed', false);
+  }
+}
+
+async function handleLogout() {
+  try {
+    const res = await doFetch('/api/logout', { method: 'POST' });
+    if (!res.ok) throw new Error('Logout failed');
+    renderAuthArea(false);
+    batches = []; currentBatch = null;
+    setMain(`<div class="card p-4"><h5 class="text-muted">Logged out</h5></div>`);
+    showToast('Logged out');
+  } catch (err) {
+    showToast(err.message || 'Logout failed', false);
+  }
+}
+
+// load batches
+async function loadBatches(){
+  try{
+    const res = await doFetch(apiBase);
+    if (!res.ok) {
+      // if unauthorized, prompt login
+      if (res.status === 401) { checkAuth(); return; }
+      const data = await res.json().catch(()=>({ error: 'Load error' }));
+      throw new Error(data.error || 'Load failed');
+    }
+    batches = await res.json();
+    renderBatchList();
+  } catch(e){ showToast('Load batches failed: '+e.message,false); }
+}
+
+function renderBatchList(){
+  const list = document.getElementById('batchesList');
+  list.innerHTML = '';
+  batches.forEach(b=>{
+    const a = document.createElement('a');
+    a.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-start';
+    a.href = '#';
+    a.innerHTML = `<div><strong>${escapeHtml(b.name)}</strong><div class="small text-muted">${(b.columns||[]).length} cols • ${(b.students||[]).length} students</div></div>
+                   <div class="d-flex gap-1">
+                     <button class="btn btn-sm btn-outline-secondary" onclick="openRename('${b._id}','${escapeHtml(b.name)}', event)">✏️</button>
+                     <button class="btn btn-sm btn-danger" onclick="deleteBatch('${b._id}', event)">🗑</button>
+                   </div>`;
+    a.onclick = (e)=>{ e.preventDefault(); selectBatch(b._id); };
+    list.appendChild(a);
+  });
+}
+
+// select and load a batch fully
+async function selectBatch(id){
+  try{
+    const res = await doFetch(apiBase + '/' + id);
+    if (!res.ok) { if (res.status === 401) { checkAuth(); return; } throw new Error('Load batch failed'); }
+    currentBatch = await res.json();
+    renderBatchManager();
+  } catch(e){ showToast('Load batch failed: '+e.message,false); }
+}
+
+function renderBatchManager(){
+  if (!currentBatch) return setMain(`<div class="card p-4"><h5 class="text-muted">No batch</h5></div>`);
+  const cols = currentBatch.columns || [];
+  const students = currentBatch.students || [];
+
+  let html = `
+    <div class="card p-3 mb-3 card-batch">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><h4>${escapeHtml(currentBatch.name)}</h4><div class="small text-muted">ID: ${currentBatch._id}</div></div>
+        <div>
+          <button class="btn btn-sm btn-outline-primary me-2" onclick="openAddColumn()"><i class="bi bi-layout-text-sidebar"></i> Add Column</button>
+          <button class="btn btn-sm btn-success me-2" onclick="openAddStudent()"><i class="bi bi-person-plus"></i> Add Student</button>
+          <button class="btn btn-sm btn-outline-success me-2" onclick="exportCurrentBatch()"><i class="bi bi-file-earmark-spreadsheet"></i> Export</button>
+          <label class="btn btn-sm btn-outline-dark me-2 mb-0">
+            <i class="bi bi-file-earmark-arrow-up"></i> Import
+            <input id="excelImportInput" type="file" accept=".xlsx" hidden>
+          </label>
+          <button class="btn btn-sm btn-secondary" onclick="refreshCurrent()">Refresh</button>
+        </div>
+      </div>
+    </div>`;
+
+  html += `<div class="card p-3"><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr>`;
+  cols.forEach((c,ci)=> html += `<th>${escapeHtml(c)} <span class="col-x" onclick="removeColumn(${ci})" title="Remove column">×</span></th>`);
+  html += `<th style="width:120px">Actions</th></tr></thead><tbody>`;
+  students.forEach(s=>{
+    html += `<tr data-id="${s._id}">`;
+    cols.forEach(c=>{
+      const val = s[c] ?? '';
+      html += `<td class="student-cell" ondblclick="inlineEdit(this, '${s._id}', '${c}')">${escapeHtml(val)}</td>`;
+    });
+    html += `<td>
+      <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditStudent('${s._id}')">Edit</button>
+      <button class="btn btn-sm btn-danger" onclick="deleteStudent('${s._id}')">Delete</button>
+    </td></tr>`;
+  });
+  html += `</tbody></table></div></div>`;
+
+  setMain(html);
+  // attach import handler after rendering
+  const importEl = document.getElementById('excelImportInput');
+  if (importEl) {
+    importEl.onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (!currentBatch) { showToast('Select a batch first', false); return; }
+      const fd = new FormData();
+      fd.append('file', file);
+      try{
+        const res = await fetch(`${apiBase}/${currentBatch._id}/import`, { method:'POST', body: fd, credentials:'same-origin' });
+        if (!res.ok){ const d = await res.json().catch(()=>({error:'Import failed'})); throw new Error(d.error||'Import failed'); }
+        currentBatch = await res.json();
+        renderBatchManager();
+        await loadBatches();
+        showToast('Imported');
+      }catch(err){ showToast(err.message||'Import failed', false); }
+      // reset input so selecting same file again still triggers change
+      e.target.value = '';
+    };
+  }
+}
+
+// VIEW ALL
+document.getElementById('btnViewAll').onclick = async () => {
+  try {
+    const res = await doFetch(apiBase + '/all');
+    if (!res.ok) { if (res.status === 401) { checkAuth(); return; } throw new Error('Failed to load all batches'); }
+    const all = await res.json();
+    renderAllBatches(all);
+  } catch (e) { showToast('Failed to load all batches: '+e.message,false); }
+};
+
+function renderAllBatches(all){
+  if (!all || !all.length) return setMain(`<div class="card p-4"><h5 class="text-muted">No batches found</h5></div>`);
+  let html = `<div class="d-flex justify-content-between align-items-center mb-3"><h4>All Batches</h4><button class="btn btn-sm btn-secondary" onclick="loadBatches()">Back</button></div>`;
+  html += `<div class="row">`;
+  all.forEach(b => {
+    html += `<div class="col-md-6 mb-3"><div class="card p-3 card-batch">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><strong>${escapeHtml(b.name)}</strong><div class="small text-muted">${(b.columns||[]).length} cols • ${(b.students||[]).length} students</div></div>
+        <div><button class="btn btn-sm btn-outline-primary" onclick="selectBatch('${b._id}')">Manage</button></div>
+      </div>
+      <div class="table-responsive mt-2"><table class="table table-sm table-bordered"><thead><tr>`;
+    (b.columns||[]).forEach(c => html += `<th>${escapeHtml(c)}</th>`);
+    html += `</tr></thead><tbody>`;
+    (b.students||[]).forEach(s => {
+      html += '<tr>';
+      (b.columns||[]).forEach(c => html += `<td>${escapeHtml(s[c]||'')}</td>`);
+      html += '</tr>';
+    });
+    html += `</tbody></table></div></div></div>`;
+  });
+  html += `</div>`;
+  setMain(html);
+}
+
+// create batch modal/form
+document.getElementById('btnNewBatch').onclick = ()=> modalBatch.show();
+document.getElementById('formBatch').onsubmit = async (e)=>{
+  e.preventDefault();
+  const name = document.getElementById('batchName').value.trim();
+  if(!name) return;
+  // local duplicate check
+  if (batches.some(b => b.name.toLowerCase() === name.toLowerCase())) {
+    showToast('Batch already exists', false); return;
+  }
+  try {
+    const res = await doFetch(apiBase, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
+    if (!res.ok) { const d = await res.json().catch(()=>({error:'Create failed'})); throw new Error(d.error||'Create failed'); }
+    const data = await res.json();
+    document.getElementById('batchName').value = '';
+    modalBatch.hide();
+    await loadBatches();
+    showToast('Batch created');
+  } catch(err) { showToast(err.message,false); }
+};
+
+// open rename modal
+function openRename(id, name, ev){
+  ev.stopPropagation();
+  document.getElementById('renameName').value = name;
+  document.getElementById('renameWarn').style.display = 'none';
+  document.getElementById('formRename').dataset.batchId = id;
+  modalRename.show();
+}
+document.getElementById('formRename').onsubmit = async (e)=>{
+  e.preventDefault();
+  const id = e.currentTarget.dataset.batchId;
+  const name = document.getElementById('renameName').value.trim();
+  if (!name) return;
+  // local duplicate check
+  if (batches.some(b => b._id !== id && b.name.toLowerCase() === name.toLowerCase())) {
+    document.getElementById('renameWarn').innerText = 'A batch with that name already exists.'; document.getElementById('renameWarn').style.display='block'; return;
+  }
+  try {
+    const res = await doFetch(`${apiBase}/${id}/rename`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name}) });
+    if (!res.ok) { const d = await res.json().catch(()=>({error:'Rename failed'})); throw new Error(d.error||'Rename failed'); }
+    modalRename.hide();
+    await loadBatches();
+    showToast('Renamed');
+  } catch(err){ showToast(err.message,false); }
+};
+
+// open add column modal
+function openAddColumn(){ if(!currentBatch) return; document.getElementById('columnName').value=''; document.getElementById('colWarn').style.display='none'; modalCol.show(); }
+document.getElementById('formColumn').onsubmit = async (e)=>{
+  e.preventDefault();
+  const col = document.getElementById('columnName').value.trim();
+  if(!col || !currentBatch) return;
+  if (currentBatch.columns.some(c => c.toLowerCase() === col.toLowerCase())) {
+    document.getElementById('colWarn').innerText = 'Column exists in this batch'; document.getElementById('colWarn').style.display='block'; return;
+  }
+  try {
+    const res = await doFetch(`${apiBase}/${currentBatch._id}/columns`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({column:col})});
+    if (!res.ok){ const err = await res.json().catch(()=>({error:'Add column failed'})); throw new Error(err.error||'Add column failed'); }
+    currentBatch = await res.json();
+    modalCol.hide();
+    renderBatchManager();
+    await loadBatches();
+  } catch(err){ showToast(err.message,false); }
+};
+
+// remove column by index
+async function removeColumn(index){
+  if(!currentBatch) return;
+  if (!confirm('Remove column "'+currentBatch.columns[index]+'"? this removes data in that column for all students')) return;
+  try {
+    const res = await doFetch(`${apiBase}/${currentBatch._id}/columns/${index}`, { method:'DELETE' });
+    if (!res.ok){ const d = await res.json().catch(()=>({error:'Remove failed'})); throw new Error(d.error||'Remove failed'); }
+    currentBatch = await res.json();
+    renderBatchManager();
+    await loadBatches();
+  } catch(err){ showToast(err.message,false); }
+}
+
+// open add student modal
+function openAddStudent(){ buildStudentForm(); document.getElementById('studentModalTitle').innerText = 'Add Student'; document.getElementById('formStudent').dataset.mode = 'add'; modalStudent.show(); }
+// open edit student
+function openEditStudent(studentId){
+  buildStudentForm(studentId);
+  document.getElementById('studentModalTitle').innerText = 'Edit Student';
+  document.getElementById('formStudent').dataset.mode = 'edit';
+  document.getElementById('formStudent').dataset.studentId = studentId;
+  modalStudent.show();
+}
+
+function buildStudentForm(studentId){
+  const container = document.getElementById('studentFormBody');
+  container.innerHTML = '';
+  const cols = currentBatch.columns || [];
+  let student = {};
+  if (studentId){
+    student = (currentBatch.students || []).find(s => s._id === studentId) || {};
+  }
+  cols.forEach(c=>{
+    const div = document.createElement('div');
+    div.className = 'mb-2';
+    div.innerHTML = `<label class="form-label">${escapeHtml(c)}</label><input name="${escapeHtml(c)}" class="form-control" value="${escapeHtml(student[c]||'')}">`;
+    container.appendChild(div);
+  });
+}
+
+// add/edit student submission
+document.getElementById('formStudent').onsubmit = async (e)=>{
+  e.preventDefault();
+  const mode = e.currentTarget.dataset.mode;
+  const fm = e.currentTarget;
+  const data = {};
+  for(const inp of fm.querySelectorAll('input')) data[inp.name] = inp.value;
+  try{
+    if(mode === 'add'){
+      // duplicate name check client-side if "Name" column exists
+      if (currentBatch.columns.map(c=>c.toLowerCase()).includes('name')) {
+        const incoming = (data['Name']||data['name']||'').toString().trim().toLowerCase();
+        if (incoming && (currentBatch.students || []).some(s => ((s.Name||s.name||'') + '').toLowerCase() === incoming)) {
+          showToast('Student with this name already exists in this batch', false); return;
+        }
+      }
+      const res = await doFetch(`${apiBase}/${currentBatch._id}/students`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
+      if (!res.ok) { const rdata = await res.json().catch(()=>({error:'Add failed'})); throw new Error(rdata.error||'Add student failed'); }
+      const rdata = await res.json();
+      currentBatch = rdata;
+    } else {
+      const sid = fm.dataset.studentId;
+      const res = await doFetch(`${apiBase}/${currentBatch._id}/students/${sid}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
+      if (!res.ok) { const rdata = await res.json().catch(()=>({error:'Update failed'})); throw new Error(rdata.error||'Update failed'); }
+      const rdata = await res.json();
+      currentBatch = rdata;
+    }
+    modalStudent.hide();
+    renderBatchManager();
+    await loadBatches();
+    showToast('Saved');
+  }catch(err){ showToast(err.message,false); }
+};
+
+// delete student
+async function deleteStudent(studentId){
+  if(!confirm('Delete student?')) return;
+  try {
+    const res = await doFetch(`${apiBase}/${currentBatch._1d || currentBatch._id}/students/${studentId}`, { method:'DELETE' });
+    // note: some older batch docs may use _id; currentBatch._id should exist
+    const realId = currentBatch._id;
+    const res2 = await doFetch(`${apiBase}/${realId}/students/${studentId}`, { method:'DELETE' });
+    const resp = res2.ok ? res2 : res;
+    if (!resp.ok) { const d = await resp.json().catch(()=>({error:'Delete failed'})); throw new Error(d.error||'Delete failed'); }
+    currentBatch = await resp.json();
+    renderBatchManager();
+    await loadBatches();
+    showToast('Deleted');
+  } catch (err) { showToast(err.message || 'Delete failed', false); }
+}
+
+// inline edit on double click: replace cell with input, save on blur
+function inlineEdit(td, studentId, colName) {
+  const prev = td.innerText;
+  td.innerHTML = `<input class="form-control form-control-sm" value="${escapeHtml(prev)}">`;
+  const inp = td.querySelector('input');
+  inp.focus();
+  inp.select();
+
+  inp.onblur = async () => {
+    const value = inp.value.trim();
+    if (value === prev) { // no change
+      td.innerText = prev;
+      return;
+    }
+
+    td.innerHTML = `<span class="text-muted">Saving...</span>`;
+    try {
+      const payload = {};
+      payload[colName] = value;
+      const res = await doFetch(`${apiBase}/${currentBatch._id}/students/${studentId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(()=>({ error: 'Save failed' }));
+        throw new Error(err.error || 'Save failed');
+      }
+
+      // Server returns the updated batch; set it and re-render
+      currentBatch = await res.json();
+      renderBatchManager();
+      await loadBatches();
+    } catch (err) {
+      td.innerText = prev;
+      showToast(err.message || 'Save failed', false);
+    }
+  };
+}
+
+// export current batch to Excel
+async function exportCurrentBatch(){
+  if (!currentBatch) { showToast('Select a batch first', false); return; }
+  try {
+    const res = await doFetch(`${apiBase}/${currentBatch._id}/export`);
+    if (!res.ok) { const d = await res.json().catch(()=>({error:'Export failed'})); throw new Error(d.error||'Export failed'); }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(currentBatch.name||'batch').replace(/\s+/g,'_')}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Exported');
+  } catch(err){ showToast(err.message||'Export failed', false); }
+}
+
+function saveEdit(batchId, studentId) {
+  const name = document.querySelector(`#name-${studentId}`).value;
+  const age = document.querySelector(`#age-${studentId}`).value;
+
+  doFetch(`/api/batches/${batchId}/students/${studentId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, age })
+  })
+    .then(res => res.json())
+    .then(data => {
+      console.log("Updated:", data);
+      loadBatches(); // refresh UI
+    })
+    .catch(err => console.error(err));
+}
+
+
+// delete batch
+async function deleteBatch(id, ev){
+  ev.stopPropagation();
+  if(!confirm('Delete batch and all students?')) return;
+  try {
+    const res = await doFetch(`${apiBase}/${id}`, { method:'DELETE' });
+    if (!res.ok) { const d = await res.json().catch(()=>({error:'Delete failed'})); throw new Error(d.error||'Delete failed'); }
+    await loadBatches();
+    if (currentBatch && currentBatch._id === id){ currentBatch = null; setMain(`<div class="card p-4"><h5 class="text-muted">No batch selected</h5></div>`); }
+    showToast('Batch deleted');
+  } catch (err) { showToast(err.message || 'Delete failed', false); }
+}
+
+// refresh current batch data
+async function refreshCurrent(){ if(!currentBatch) return; selectBatch(currentBatch._id); }
+
+// init
+checkAuth();
+</script>
+</body>
+</html>
